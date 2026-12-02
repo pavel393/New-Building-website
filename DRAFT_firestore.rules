@@ -1,0 +1,750 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // PRIMITIVE HELPERS
+    // =========================================================================
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isPasswordTenantSignedIn() {
+      return isSignedIn()
+        && request.auth.token.firebase.sign_in_provider == 'password'
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'tenant';
+    }
+
+    function isPortalUser() {
+      return isVerified() || isPasswordTenantSignedIn();
+    }
+
+    function canListPortalCollection() {
+      return isVerified() || (
+        isSignedIn() && request.auth.token.firebase.sign_in_provider == 'password'
+      );
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'pavel@thepacificbuilding.com';
+    }
+
+    function hasUserDoc() {
+      return isVerified() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userRole() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (hasUserDoc() && userRole() == 'admin');
+    }
+
+    function isManagement() {
+      return isAdmin() || (hasUserDoc() && userRole() == 'management');
+    }
+
+    function isEmployee() {
+      return isManagement() || (hasUserDoc() && userRole() == 'employee');
+    }
+
+    function isStringBounded(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isBoundedStringArray(arr, maxCount) {
+      return arr is list && arr.size() <= maxCount && (arr.size() == 0 || arr[0] is string);
+    }
+
+    function grantKey(email) {
+      return email.lower().replace('@', '_at_').replace('\\.', '_').replace('\\+', '_plus_');
+    }
+
+    // =========================================================================
+    // VALIDATION BLUEPRINTS
+    // =========================================================================
+    function isValidSiteConfig(data) {
+      return data.keys().hasAll([
+          'buildingName', 'tagline', 'address', 'leasingPhone', 'emergencyPhone',
+          'officeEmail', 'serviceEmail', 'buildingHours', 'officeHours',
+          'heroHeadline', 'heroSubheadline', 'announcement', 'updatedByUid', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'buildingName', 'tagline', 'address', 'leasingPhone', 'emergencyPhone',
+          'officeEmail', 'serviceEmail', 'buildingHours', 'officeHours',
+          'heroHeadline', 'heroSubheadline', 'announcement', 'updatedByUid', 'updatedAt'
+        ])
+        && isStringBounded(data.buildingName, 2, 120)
+        && isStringBounded(data.tagline, 2, 200)
+        && isStringBounded(data.address, 5, 200)
+        && isStringBounded(data.leasingPhone, 7, 30)
+        && isStringBounded(data.emergencyPhone, 7, 30)
+        && isStringBounded(data.officeEmail, 5, 120)
+        && isStringBounded(data.serviceEmail, 5, 120)
+        && isStringBounded(data.buildingHours, 3, 100)
+        && isStringBounded(data.officeHours, 3, 100)
+        && isStringBounded(data.heroHeadline, 5, 180)
+        && isStringBounded(data.heroSubheadline, 10, 500)
+        && isStringBounded(data.announcement, 0, 300)
+        && isValidId(data.updatedByUid)
+        && data.updatedByUid == request.auth.uid
+        && data.updatedAt == request.time;
+    }
+
+    function isValidStaffDirectory(data) {
+      return data.keys().hasAll(['staffUids', 'managerUids', 'updatedAt'])
+        && data.keys().hasOnly(['staffUids', 'managerUids', 'updatedAt'])
+        && isBoundedStringArray(data.staffUids, 50)
+        && isBoundedStringArray(data.managerUids, 25)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidFloor(data) {
+      return data.keys().hasAll([
+          'floorNumber', 'code', 'name', 'totalSqft', 'ceilingHeight',
+          'description', 'highlights', 'blueprintDocId', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'floorNumber', 'code', 'name', 'totalSqft', 'ceilingHeight',
+          'description', 'highlights', 'blueprintDocId', 'updatedAt'
+        ])
+        && data.floorNumber is int && data.floorNumber >= 0 && data.floorNumber <= 30
+        && isStringBounded(data.code, 1, 16)
+        && isStringBounded(data.name, 2, 120)
+        && data.totalSqft is int && data.totalSqft >= 100 && data.totalSqft <= 100000
+        && isStringBounded(data.ceilingHeight, 2, 40)
+        && isStringBounded(data.description, 5, 600)
+        && isBoundedStringArray(data.highlights, 10)
+        && isStringBounded(data.blueprintDocId, 0, 128)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidSuite(data) {
+      return data.keys().hasAll([
+          'floorId', 'floorNumber', 'suiteNumber', 'sqft', 'status',
+          'rateText', 'leaseTerm', 'exposure', 'description', 'features', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'floorId', 'floorNumber', 'suiteNumber', 'sqft', 'status',
+          'rateText', 'leaseTerm', 'exposure', 'description', 'features', 'updatedAt'
+        ])
+        && isValidId(data.floorId)
+        && data.floorNumber is int && data.floorNumber >= 0 && data.floorNumber <= 30
+        && isStringBounded(data.suiteNumber, 1, 32)
+        && data.sqft is int && data.sqft >= 50 && data.sqft <= 50000
+        && data.status in ['available', 'leased', 'pending']
+        && isStringBounded(data.rateText, 1, 64)
+        && isStringBounded(data.leaseTerm, 1, 64)
+        && isStringBounded(data.exposure, 1, 80)
+        && isStringBounded(data.description, 5, 600)
+        && isBoundedStringArray(data.features, 10)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidAmenity(data) {
+      return data.keys().hasAll([
+          'title', 'category', 'location', 'hours', 'description',
+          'imageUrl', 'highlights', 'sortOrder', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'category', 'location', 'hours', 'description',
+          'imageUrl', 'highlights', 'sortOrder', 'updatedAt'
+        ])
+        && isStringBounded(data.title, 2, 120)
+        && isStringBounded(data.category, 2, 60)
+        && isStringBounded(data.location, 2, 80)
+        && isStringBounded(data.hours, 2, 80)
+        && isStringBounded(data.description, 5, 600)
+        && isStringBounded(data.imageUrl, 0, 300)
+        && isBoundedStringArray(data.highlights, 10)
+        && data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 100
+        && data.updatedAt == request.time;
+    }
+
+    function isValidHandbookSection(data) {
+      return data.keys().hasAll([
+          'sectionNumber', 'title', 'category', 'content',
+          'portalVisibility', 'sortOrder', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'sectionNumber', 'title', 'category', 'content',
+          'portalVisibility', 'sortOrder', 'updatedAt'
+        ])
+        && isStringBounded(data.sectionNumber, 1, 16)
+        && isStringBounded(data.title, 2, 140)
+        && isStringBounded(data.category, 2, 60)
+        && isStringBounded(data.content, 10, 3000)
+        && data.portalVisibility in ['tenant', 'all']
+        && data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 100
+        && data.updatedAt == request.time;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'email', 'displayName', 'role', 'department',
+          'suiteNumber', 'phone', 'managerUids', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'role', 'department',
+          'suiteNumber', 'phone', 'managerUids', 'invitePin', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && isStringBounded(data.email, 3, 160)
+        && isStringBounded(data.displayName, 1, 120)
+        && data.role in ['admin', 'management', 'employee', 'tenant']
+        && data.department in ['Engineering', 'Security', 'Janitorial', 'Management', 'Concierge', 'Tenant']
+        && isStringBounded(data.suiteNumber, 0, 32)
+        && isStringBounded(data.phone, 0, 30)
+        && isBoundedStringArray(data.managerUids, 25)
+        && (!('invitePin' in data) || isStringBounded(data.invitePin, 0, 24))
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidTenantInvite(data) {
+      return data.keys().hasAll([
+          'pinCode', 'suiteNumber', 'companyName', 'boundEmail', 'maxUses',
+          'usesCount', 'active', 'createdByUid', 'managerUids', 'lastUsedByUid',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'pinCode', 'suiteNumber', 'companyName', 'boundEmail', 'maxUses',
+          'usesCount', 'active', 'createdByUid', 'managerUids', 'lastUsedByUid',
+          'createdAt', 'updatedAt'
+        ])
+        && isStringBounded(data.pinCode, 4, 24)
+        && data.pinCode.matches('^[A-Z0-9_\\-]+$')
+        && isStringBounded(data.suiteNumber, 1, 32)
+        && isStringBounded(data.companyName, 1, 120)
+        && isStringBounded(data.boundEmail, 0, 160)
+        && data.maxUses is int && data.maxUses >= 1 && data.maxUses <= 50
+        && data.usesCount is int && data.usesCount >= 0 && data.usesCount <= 50
+        && data.active is bool
+        && isValidId(data.createdByUid)
+        && isBoundedStringArray(data.managerUids, 25)
+        && isStringBounded(data.lastUsedByUid, 0, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidRoleGrant(data) {
+      return data.keys().hasAll([
+          'email', 'displayName', 'role', 'department', 'suiteNumber', 'grantedByUid', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'email', 'displayName', 'role', 'department', 'suiteNumber', 'grantedByUid', 'updatedAt'
+        ])
+        && isStringBounded(data.email, 3, 160)
+        && isStringBounded(data.displayName, 1, 120)
+        && data.role in ['admin', 'management', 'employee', 'tenant']
+        && data.department in ['Engineering', 'Security', 'Janitorial', 'Management', 'Concierge', 'Tenant']
+        && isStringBounded(data.suiteNumber, 0, 32)
+        && isValidId(data.grantedByUid)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidServiceRequest(data) {
+      return data.keys().hasAll([
+          'title', 'description', 'suiteNumber', 'category', 'priority',
+          'status', 'source', 'gmailMessageId', 'submittedByUid', 'submittedByEmail',
+          'submittedByName', 'assignedToName', 'emergencyDispatched', 'emergencyDispatchNote',
+          'staffNotes', 'staffUids', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'description', 'suiteNumber', 'category', 'priority',
+          'status', 'source', 'gmailMessageId', 'submittedByUid', 'submittedByEmail',
+          'submittedByName', 'assignedToName', 'emergencyDispatched', 'emergencyDispatchNote',
+          'staffNotes', 'staffUids', 'createdAt', 'updatedAt'
+        ])
+        && isStringBounded(data.title, 2, 160)
+        && isStringBounded(data.description, 2, 2500)
+        && isStringBounded(data.suiteNumber, 1, 32)
+        && data.category in ['HVAC', 'Electrical', 'Plumbing', 'Janitorial', 'Security & Access', 'General', 'Email Queue']
+        && data.priority in ['low', 'normal', 'high', 'emergency']
+        && data.status in ['open', 'in_progress', 'resolved', 'closed']
+        && data.source in ['portal', 'email_group', 'front_desk']
+        && isStringBounded(data.gmailMessageId, 0, 128)
+        && isValidId(data.submittedByUid)
+        && isStringBounded(data.submittedByEmail, 3, 160)
+        && isStringBounded(data.submittedByName, 1, 120)
+        && isStringBounded(data.assignedToName, 0, 120)
+        && data.emergencyDispatched is bool
+        && isStringBounded(data.emergencyDispatchNote, 0, 300)
+        && isStringBounded(data.staffNotes, 0, 1000)
+        && isBoundedStringArray(data.staffUids, 50)
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidConferenceBooking(data) {
+      return data.keys().hasAll([
+          'roomName', 'title', 'suiteNumber', 'date', 'startTime', 'endTime',
+          'attendeesCount', 'googleCalendarEventId', 'bookedByUid', 'bookedByName',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'roomName', 'title', 'suiteNumber', 'date', 'startTime', 'endTime',
+          'attendeesCount', 'googleCalendarEventId', 'bookedByUid', 'bookedByName',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && isStringBounded(data.roomName, 2, 100)
+        && isStringBounded(data.title, 2, 140)
+        && isStringBounded(data.suiteNumber, 1, 32)
+        && isStringBounded(data.date, 8, 20)
+        && isStringBounded(data.startTime, 4, 16)
+        && isStringBounded(data.endTime, 4, 16)
+        && data.attendeesCount is int && data.attendeesCount >= 1 && data.attendeesCount <= 60
+        && isStringBounded(data.googleCalendarEventId, 0, 200)
+        && isValidId(data.bookedByUid)
+        && isStringBounded(data.bookedByName, 1, 120)
+        && data.status in ['confirmed', 'cancelled']
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidTimeEntry(data) {
+      return data.keys().hasAll([
+          'employeeUid', 'employeeName', 'employeeEmail', 'department', 'shiftType',
+          'clockInIso', 'clockOutIso', 'totalHours', 'notes', 'status',
+          'managerUids', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'employeeUid', 'employeeName', 'employeeEmail', 'department', 'shiftType',
+          'clockInIso', 'clockOutIso', 'totalHours', 'notes', 'status',
+          'managerUids', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.employeeUid)
+        && isStringBounded(data.employeeName, 1, 120)
+        && isStringBounded(data.employeeEmail, 3, 160)
+        && data.department in ['Engineering', 'Security', 'Janitorial', 'Management', 'Concierge']
+        && data.shiftType in ['day', 'swing', 'night']
+        && isStringBounded(data.clockInIso, 10, 40)
+        && isStringBounded(data.clockOutIso, 0, 40)
+        && data.totalHours is number && data.totalHours >= 0 && data.totalHours <= 24
+        && isStringBounded(data.notes, 0, 400)
+        && data.status in ['active', 'completed', 'approved']
+        && isBoundedStringArray(data.managerUids, 25)
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidScheduledReport(data) {
+      return data.keys().hasAll([
+          'title', 'reportType', 'departmentFilter', 'recipientEmail',
+          'scheduledDate', 'scheduledTime', 'frequency', 'status',
+          'lastSentIso', 'createdByUid', 'managerUids', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'reportType', 'departmentFilter', 'recipientEmail',
+          'scheduledDate', 'scheduledTime', 'frequency', 'status',
+          'lastSentIso', 'createdByUid', 'managerUids', 'createdAt', 'updatedAt'
+        ])
+        && isStringBounded(data.title, 2, 140)
+        && data.reportType in ['timeclock_summary', 'department_hours', 'service_queue']
+        && isStringBounded(data.departmentFilter, 1, 40)
+        && isStringBounded(data.recipientEmail, 3, 160)
+        && isStringBounded(data.scheduledDate, 8, 20)
+        && isStringBounded(data.scheduledTime, 4, 16)
+        && data.frequency in ['once', 'daily', 'weekly', 'monthly']
+        && data.status in ['scheduled', 'sent', 'paused']
+        && isStringBounded(data.lastSentIso, 0, 40)
+        && isValidId(data.createdByUid)
+        && isBoundedStringArray(data.managerUids, 25)
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidBuildingDocument(data) {
+      return data.keys().hasAll([
+          'title', 'docType', 'floorTag', 'googleFileId', 'externalUrl',
+          'summary', 'visibility', 'staffUids', 'updatedByUid', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'docType', 'floorTag', 'googleFileId', 'externalUrl',
+          'summary', 'visibility', 'staffUids', 'updatedByUid', 'updatedAt'
+        ])
+        && isStringBounded(data.title, 2, 160)
+        && data.docType in ['Leasing Info', 'Blueprint', 'Contract', 'Handbook']
+        && isStringBounded(data.floorTag, 1, 40)
+        && isStringBounded(data.googleFileId, 0, 200)
+        && isStringBounded(data.externalUrl, 0, 400)
+        && isStringBounded(data.summary, 4, 500)
+        && data.visibility in ['staff', 'management', 'tenant']
+        && isBoundedStringArray(data.staffUids, 50)
+        && isValidId(data.updatedByUid)
+        && data.updatedAt == request.time;
+    }
+
+    // =========================================================================
+    // COLLECTION RULES
+    // =========================================================================
+
+    match /siteConfig/{configId} {
+      allow get: if isValidId(configId);
+      allow list: if false;
+      allow create: if isValidId(configId) && isAdmin() && isValidSiteConfig(incoming());
+      allow update: if isValidId(configId) && isAdmin() && isValidSiteConfig(incoming());
+      allow delete: if false;
+    }
+
+    match /staffDirectory/{docId} {
+      allow get: if isValidId(docId) && isSignedIn();
+      allow list: if false;
+      allow create: if isValidId(docId) && isAdmin() && isValidStaffDirectory(incoming());
+      allow update: if isValidId(docId) && isManagement() && isValidStaffDirectory(incoming());
+      allow delete: if false;
+    }
+
+    match /floors/{floorId} {
+      allow get: if isValidId(floorId);
+      allow list: if resource.data.floorNumber >= 0;
+      allow create: if isValidId(floorId) && isManagement() && isValidFloor(incoming());
+      allow update: if isValidId(floorId) && isManagement() && isValidFloor(incoming());
+      allow delete: if isValidId(floorId) && isAdmin();
+    }
+
+    match /suites/{suiteId} {
+      allow get: if isValidId(suiteId);
+      allow list: if resource.data.floorNumber >= 0;
+      allow create: if isValidId(suiteId)
+        && isManagement()
+        && isValidSuite(incoming())
+        && exists(/databases/$(database)/documents/floors/$(incoming().floorId));
+      allow update: if isValidId(suiteId)
+        && isManagement()
+        && isValidSuite(incoming())
+        && incoming().floorId == existing().floorId;
+      allow delete: if isValidId(suiteId) && isAdmin();
+    }
+
+    match /amenities/{amenityId} {
+      allow get: if isValidId(amenityId);
+      allow list: if resource.data.sortOrder >= 0;
+      allow create: if isValidId(amenityId) && isManagement() && isValidAmenity(incoming());
+      allow update: if isValidId(amenityId) && isManagement() && isValidAmenity(incoming());
+      allow delete: if isValidId(amenityId) && isAdmin();
+    }
+
+    match /handbookSections/{sectionId} {
+      allow get: if isValidId(sectionId) && isPortalUser();
+      allow list: if canListPortalCollection() && resource.data.portalVisibility in ['tenant', 'all'];
+      allow create: if isValidId(sectionId) && isManagement() && isValidHandbookSection(incoming());
+      allow update: if isValidId(sectionId) && isManagement() && isValidHandbookSection(incoming());
+      allow delete: if isValidId(sectionId) && isAdmin();
+    }
+
+    match /roleGrants/{grantId} {
+      allow get: if isValidId(grantId) && isVerified() && (
+        isBootstrappedAdmin() || isManagement() || existing().email == request.auth.token.email
+      );
+      allow list: if isVerified() && (
+        isBootstrappedAdmin()
+        || resource.data.email == request.auth.token.email
+        || resource.data.grantedByUid == request.auth.uid
+      );
+      allow create: if isValidId(grantId)
+        && isManagement()
+        && isValidRoleGrant(incoming())
+        && incoming().grantedByUid == request.auth.uid
+        && (isAdmin() || incoming().role != 'admin');
+      allow update: if isValidId(grantId)
+        && isManagement()
+        && isValidRoleGrant(incoming())
+        && incoming().email == existing().email
+        && (isAdmin() || (existing().role != 'admin' && incoming().role != 'admin'));
+      allow delete: if isValidId(grantId) && isAdmin();
+    }
+
+    match /tenantInvites/{pinCode} {
+      allow get: if isValidId(pinCode) && (isManagement() || isSignedIn());
+      allow list: if isVerified() && (
+        isBootstrappedAdmin()
+        || resource.data.createdByUid == request.auth.uid
+        || request.auth.uid in resource.data.managerUids
+      );
+      allow create: if isValidId(pinCode)
+        && isManagement()
+        && isValidTenantInvite(incoming())
+        && incoming().pinCode == pinCode
+        && incoming().createdByUid == request.auth.uid
+        && incoming().usesCount == 0
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(pinCode)
+        && isValidTenantInvite(incoming())
+        && incoming().pinCode == existing().pinCode
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && (
+          isManagement()
+          || (
+            isSignedIn()
+            && existing().active == true
+            && existing().usesCount < existing().maxUses
+            && (existing().boundEmail == '' || existing().boundEmail.lower() == request.auth.token.email.lower())
+            && incoming().usesCount == existing().usesCount + 1
+            && incoming().lastUsedByUid == request.auth.uid
+            && incoming().active == (incoming().usesCount < existing().maxUses)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['usesCount', 'active', 'lastUsedByUid', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(pinCode) && isManagement();
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && (
+        request.auth.uid == userId || isManagement()
+      );
+      allow list: if isVerified() && (
+        isBootstrappedAdmin()
+        || resource.data.uid == request.auth.uid
+        || request.auth.uid in resource.data.managerUids
+      );
+      allow create: if isValidId(userId)
+        && isSignedIn()
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().email.lower() == request.auth.token.email.lower()
+        && incoming().createdAt == request.time
+        && (
+          (
+            isVerified()
+            && (
+              (isBootstrappedAdmin() && incoming().role == 'admin')
+              || (incoming().role == 'tenant' && incoming().department == 'Tenant')
+              || (
+                exists(/databases/$(database)/documents/roleGrants/$(grantKey(request.auth.token.email)))
+                && get(/databases/$(database)/documents/roleGrants/$(grantKey(request.auth.token.email))).data.email == request.auth.token.email
+                && incoming().role == get(/databases/$(database)/documents/roleGrants/$(grantKey(request.auth.token.email))).data.role
+                && incoming().department == get(/databases/$(database)/documents/roleGrants/$(grantKey(request.auth.token.email))).data.department
+              )
+            )
+          )
+          || (
+            request.auth.token.firebase.sign_in_provider == 'password'
+            && incoming().role == 'tenant'
+            && incoming().department == 'Tenant'
+            && ('invitePin' in incoming())
+            && isValidId(incoming().invitePin)
+            && exists(/databases/$(database)/documents/tenantInvites/$(incoming().invitePin))
+            && get(/databases/$(database)/documents/tenantInvites/$(incoming().invitePin)).data.active == true
+            && get(/databases/$(database)/documents/tenantInvites/$(incoming().invitePin)).data.usesCount < get(/databases/$(database)/documents/tenantInvites/$(incoming().invitePin)).data.maxUses
+            && (
+              get(/databases/$(database)/documents/tenantInvites/$(incoming().invitePin)).data.boundEmail == ''
+              || get(/databases/$(database)/documents/tenantInvites/$(incoming().invitePin)).data.boundEmail.lower() == request.auth.token.email.lower()
+            )
+          )
+        );
+      allow update: if isValidId(userId)
+        && isPortalUser()
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && (
+          isAdmin()
+          || (
+            isManagement()
+            && existing().role != 'admin'
+            && incoming().role != 'admin'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'department', 'suiteNumber', 'managerUids', 'updatedAt'])
+          )
+          || (
+            isVerified()
+            && request.auth.uid == userId
+            && exists(/databases/$(database)/documents/roleGrants/$(grantKey(request.auth.token.email)))
+            && get(/databases/$(database)/documents/roleGrants/$(grantKey(request.auth.token.email))).data.email == request.auth.token.email
+            && incoming().role == get(/databases/$(database)/documents/roleGrants/$(grantKey(request.auth.token.email))).data.role
+            && incoming().department == get(/databases/$(database)/documents/roleGrants/$(grantKey(request.auth.token.email))).data.department
+            && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'department', 'suiteNumber', 'updatedAt'])
+          )
+          || (
+            request.auth.uid == userId
+            && incoming().role == existing().role
+            && incoming().department == existing().department
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'suiteNumber', 'phone', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /serviceRequests/{requestId} {
+      allow get: if isValidId(requestId) && (
+        isEmployee() || (isPortalUser() && existing().submittedByUid == request.auth.uid)
+      );
+      allow list: if canListPortalCollection() && (
+        isBootstrappedAdmin()
+        || resource.data.submittedByUid == request.auth.uid
+        || request.auth.uid in resource.data.staffUids
+      );
+      allow create: if isValidId(requestId)
+        && isPortalUser()
+        && isValidServiceRequest(incoming())
+        && incoming().submittedByUid == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(requestId)
+        && isPortalUser()
+        && isValidServiceRequest(incoming())
+        && incoming().submittedByUid == existing().submittedByUid
+        && incoming().createdAt == existing().createdAt
+        && (
+          isAdmin()
+          || (
+            isEmployee()
+            && existing().status != 'closed'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'priority', 'assignedToName', 'emergencyDispatched',
+              'emergencyDispatchNote', 'staffNotes', 'staffUids', 'updatedAt'
+            ])
+          )
+          || (
+            existing().submittedByUid == request.auth.uid
+            && existing().status == 'open'
+            && incoming().status == 'open'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'priority', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(requestId) && isAdmin();
+    }
+
+    match /conferenceBookings/{bookingId} {
+      allow get: if isValidId(bookingId) && isPortalUser();
+      allow list: if canListPortalCollection() && (
+        isBootstrappedAdmin()
+        || resource.data.status == 'confirmed'
+        || resource.data.bookedByUid == request.auth.uid
+      );
+      allow create: if isValidId(bookingId)
+        && isPortalUser()
+        && isValidConferenceBooking(incoming())
+        && incoming().bookedByUid == request.auth.uid
+        && incoming().status == 'confirmed'
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(bookingId)
+        && isPortalUser()
+        && isValidConferenceBooking(incoming())
+        && incoming().bookedByUid == existing().bookedByUid
+        && incoming().createdAt == existing().createdAt
+        && (
+          isAdmin()
+          || (
+            isManagement()
+            && existing().status != 'cancelled'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'googleCalendarEventId', 'updatedAt'])
+          )
+          || (
+            existing().bookedByUid == request.auth.uid
+            && existing().status != 'cancelled'
+            && incoming().status == 'cancelled'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(bookingId) && isAdmin();
+    }
+
+    match /timeEntries/{entryId} {
+      allow get: if isValidId(entryId) && isVerified() && (
+        isManagement() || existing().employeeUid == request.auth.uid
+      );
+      allow list: if isVerified() && (
+        isBootstrappedAdmin()
+        || resource.data.employeeUid == request.auth.uid
+        || request.auth.uid in resource.data.managerUids
+      );
+      allow create: if isValidId(entryId)
+        && isEmployee()
+        && isValidTimeEntry(incoming())
+        && incoming().employeeUid == request.auth.uid
+        && incoming().status == 'active'
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(entryId)
+        && isVerified()
+        && isValidTimeEntry(incoming())
+        && incoming().employeeUid == existing().employeeUid
+        && incoming().createdAt == existing().createdAt
+        && (
+          isAdmin()
+          || (
+            isManagement()
+            && existing().status != 'approved'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'totalHours', 'clockOutIso', 'notes', 'managerUids', 'updatedAt'])
+          )
+          || (
+            existing().employeeUid == request.auth.uid
+            && existing().status == 'active'
+            && incoming().status in ['active', 'completed']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['clockOutIso', 'totalHours', 'notes', 'status', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(entryId) && isAdmin();
+    }
+
+    match /scheduledReports/{reportId} {
+      allow get: if isValidId(reportId) && isManagement();
+      allow list: if isVerified() && (
+        isBootstrappedAdmin()
+        || resource.data.createdByUid == request.auth.uid
+        || request.auth.uid in resource.data.managerUids
+      );
+      allow create: if isValidId(reportId)
+        && isManagement()
+        && isValidScheduledReport(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(reportId)
+        && isManagement()
+        && isValidScheduledReport(incoming())
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'reportType', 'departmentFilter', 'recipientEmail',
+          'scheduledDate', 'scheduledTime', 'frequency', 'status',
+          'lastSentIso', 'managerUids', 'updatedAt'
+        ]);
+      allow delete: if isValidId(reportId) && isManagement();
+    }
+
+    match /buildingDocuments/{docId} {
+      allow get: if isValidId(docId) && (
+        isEmployee() || (isPortalUser() && existing().visibility == 'tenant')
+      );
+      allow list: if canListPortalCollection() && (
+        isBootstrappedAdmin()
+        || resource.data.visibility == 'tenant'
+        || request.auth.uid in resource.data.staffUids
+      );
+      allow create: if isValidId(docId)
+        && isManagement()
+        && isValidBuildingDocument(incoming())
+        && incoming().updatedByUid == request.auth.uid;
+      allow update: if isValidId(docId)
+        && isManagement()
+        && isValidBuildingDocument(incoming())
+        && incoming().updatedByUid == request.auth.uid;
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+  }
+}

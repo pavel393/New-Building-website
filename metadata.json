@@ -1,0 +1,6 @@
+{
+  "name": "The Pacific Building — 520 SW Yamhill, Portland",
+  "description": "Official building portal, interactive 3D floor explorer, leasing directory, amenities showcase, tenant handbook, Google Calendar conference room booking, service queue, and multi-department time clock for The Pacific Building in downtown Portland, Oregon.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

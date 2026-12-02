@@ -1,0 +1,399 @@
+{
+  "entities": {
+    "SiteConfig": {
+      "title": "SiteConfig",
+      "description": "Global editable website configuration for The Pacific Building CMS.",
+      "type": "object",
+      "properties": {
+        "buildingName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "tagline": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "address": { "type": "string", "minLength": 5, "maxLength": 200 },
+        "leasingPhone": { "type": "string", "minLength": 7, "maxLength": 30 },
+        "emergencyPhone": { "type": "string", "minLength": 7, "maxLength": 30 },
+        "officeEmail": { "type": "string", "minLength": 5, "maxLength": 120 },
+        "serviceEmail": { "type": "string", "minLength": 5, "maxLength": 120 },
+        "buildingHours": { "type": "string", "minLength": 3, "maxLength": 100 },
+        "officeHours": { "type": "string", "minLength": 3, "maxLength": 100 },
+        "heroHeadline": { "type": "string", "minLength": 5, "maxLength": 180 },
+        "heroSubheadline": { "type": "string", "minLength": 10, "maxLength": 500 },
+        "announcement": { "type": "string", "minLength": 0, "maxLength": 300 },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "buildingName",
+        "tagline",
+        "address",
+        "leasingPhone",
+        "emergencyPhone",
+        "officeEmail",
+        "serviceEmail",
+        "buildingHours",
+        "officeHours",
+        "heroHeadline",
+        "heroSubheadline",
+        "announcement",
+        "updatedByUid",
+        "updatedAt"
+      ]
+    },
+    "StaffDirectory": {
+      "title": "StaffDirectory",
+      "description": "Opaque UID allowlists for staff and management list query authorization without PII.",
+      "type": "object",
+      "properties": {
+        "staffUids": { "type": "array" },
+        "managerUids": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["staffUids", "managerUids", "updatedAt"]
+    },
+    "Floor": {
+      "title": "Floor",
+      "description": "Floor-level directory and architectural specification for The Pacific Building.",
+      "type": "object",
+      "properties": {
+        "floorNumber": { "type": "integer" },
+        "code": { "type": "string", "minLength": 1, "maxLength": 16 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "totalSqft": { "type": "integer" },
+        "ceilingHeight": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "description": { "type": "string", "minLength": 5, "maxLength": 600 },
+        "highlights": { "type": "array" },
+        "blueprintDocId": { "type": "string", "minLength": 0, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["floorNumber", "code", "name", "totalSqft", "ceilingHeight", "description", "highlights", "blueprintDocId", "updatedAt"]
+    },
+    "Suite": {
+      "title": "Suite",
+      "description": "Individual office or retail suite listing by floor.",
+      "type": "object",
+      "properties": {
+        "floorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "floorNumber": { "type": "integer" },
+        "suiteNumber": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "sqft": { "type": "integer" },
+        "status": { "type": "string", "enum": ["available", "leased", "pending"] },
+        "rateText": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "leaseTerm": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "exposure": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "description": { "type": "string", "minLength": 5, "maxLength": 600 },
+        "features": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "floorId",
+        "floorNumber",
+        "suiteNumber",
+        "sqft",
+        "status",
+        "rateText",
+        "leaseTerm",
+        "exposure",
+        "description",
+        "features",
+        "updatedAt"
+      ]
+    },
+    "Amenity": {
+      "title": "Amenity",
+      "description": "Building amenity space editable via the Admin portal.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "category": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "location": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "hours": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "description": { "type": "string", "minLength": 5, "maxLength": 600 },
+        "imageUrl": { "type": "string", "minLength": 0, "maxLength": 300 },
+        "highlights": { "type": "array" },
+        "sortOrder": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "category", "location", "hours", "description", "imageUrl", "highlights", "sortOrder", "updatedAt"]
+    },
+    "HandbookSection": {
+      "title": "HandbookSection",
+      "description": "Tenant handbook policy and operational procedure section.",
+      "type": "object",
+      "properties": {
+        "sectionNumber": { "type": "string", "minLength": 1, "maxLength": 16 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "category": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "content": { "type": "string", "minLength": 10, "maxLength": 3000 },
+        "portalVisibility": { "type": "string", "enum": ["tenant", "all"] },
+        "sortOrder": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sectionNumber", "title", "category", "content", "portalVisibility", "sortOrder", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User account metadata and role assignment.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "management", "employee", "tenant"] },
+        "department": { "type": "string", "enum": ["Engineering", "Security", "Janitorial", "Management", "Concierge", "Tenant"] },
+        "suiteNumber": { "type": "string", "minLength": 0, "maxLength": 32 },
+        "phone": { "type": "string", "minLength": 0, "maxLength": 30 },
+        "managerUids": { "type": "array" },
+        "invitePin": { "type": "string", "minLength": 0, "maxLength": 24 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "department", "suiteNumber", "phone", "managerUids", "createdAt", "updatedAt"]
+    },
+    "RoleGrant": {
+      "title": "RoleGrant",
+      "description": "Admin-approved role assignment keyed by sanitized email.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "management", "employee", "tenant"] },
+        "department": { "type": "string", "enum": ["Engineering", "Security", "Janitorial", "Management", "Concierge", "Tenant"] },
+        "suiteNumber": { "type": "string", "minLength": 0, "maxLength": 32 },
+        "grantedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "displayName", "role", "department", "suiteNumber", "grantedByUid", "updatedAt"]
+    },
+    "ServiceRequest": {
+      "title": "ServiceRequest",
+      "description": "Maintenance, tenant service, and service@thepacificbuilding.com email queue ticket.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "description": { "type": "string", "minLength": 2, "maxLength": 2500 },
+        "suiteNumber": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "category": { "type": "string", "enum": ["HVAC", "Electrical", "Plumbing", "Janitorial", "Security & Access", "General", "Email Queue"] },
+        "priority": { "type": "string", "enum": ["low", "normal", "high", "emergency"] },
+        "status": { "type": "string", "enum": ["open", "in_progress", "resolved", "closed"] },
+        "source": { "type": "string", "enum": ["portal", "email_group", "front_desk"] },
+        "gmailMessageId": { "type": "string", "minLength": 0, "maxLength": 128 },
+        "submittedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "submittedByEmail": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "submittedByName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "assignedToName": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "emergencyDispatched": { "type": "boolean" },
+        "emergencyDispatchNote": { "type": "string", "minLength": 0, "maxLength": 300 },
+        "staffNotes": { "type": "string", "minLength": 0, "maxLength": 1000 },
+        "staffUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title",
+        "description",
+        "suiteNumber",
+        "category",
+        "priority",
+        "status",
+        "source",
+        "gmailMessageId",
+        "submittedByUid",
+        "submittedByEmail",
+        "submittedByName",
+        "assignedToName",
+        "emergencyDispatched",
+        "emergencyDispatchNote",
+        "staffNotes",
+        "staffUids",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ConferenceBooking": {
+      "title": "ConferenceBooking",
+      "description": "Conference room reservation synced with Google Calendar.",
+      "type": "object",
+      "properties": {
+        "roomName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "suiteNumber": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "date": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "startTime": { "type": "string", "minLength": 4, "maxLength": 16 },
+        "endTime": { "type": "string", "minLength": 4, "maxLength": 16 },
+        "attendeesCount": { "type": "integer" },
+        "googleCalendarEventId": { "type": "string", "minLength": 0, "maxLength": 200 },
+        "bookedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookedByName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "status": { "type": "string", "enum": ["confirmed", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "roomName",
+        "title",
+        "suiteNumber",
+        "date",
+        "startTime",
+        "endTime",
+        "attendeesCount",
+        "googleCalendarEventId",
+        "bookedByUid",
+        "bookedByName",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TimeEntry": {
+      "title": "TimeEntry",
+      "description": "Employee multi-department shift time clock log.",
+      "type": "object",
+      "properties": {
+        "employeeUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "employeeName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "employeeEmail": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "department": { "type": "string", "enum": ["Engineering", "Security", "Janitorial", "Management", "Concierge"] },
+        "shiftType": { "type": "string", "enum": ["day", "swing", "night"] },
+        "clockInIso": { "type": "string", "minLength": 10, "maxLength": 40 },
+        "clockOutIso": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "totalHours": { "type": "number" },
+        "notes": { "type": "string", "minLength": 0, "maxLength": 400 },
+        "status": { "type": "string", "enum": ["active", "completed", "approved"] },
+        "managerUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "employeeUid",
+        "employeeName",
+        "employeeEmail",
+        "department",
+        "shiftType",
+        "clockInIso",
+        "clockOutIso",
+        "totalHours",
+        "notes",
+        "status",
+        "managerUids",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ScheduledReport": {
+      "title": "ScheduledReport",
+      "description": "Scheduled or on-demand email report definition for time clock and operations.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "reportType": { "type": "string", "enum": ["timeclock_summary", "department_hours", "service_queue"] },
+        "departmentFilter": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "recipientEmail": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "scheduledDate": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "scheduledTime": { "type": "string", "minLength": 4, "maxLength": 16 },
+        "frequency": { "type": "string", "enum": ["once", "daily", "weekly", "monthly"] },
+        "status": { "type": "string", "enum": ["scheduled", "sent", "paused"] },
+        "lastSentIso": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "managerUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title",
+        "reportType",
+        "departmentFilter",
+        "recipientEmail",
+        "scheduledDate",
+        "scheduledTime",
+        "frequency",
+        "status",
+        "lastSentIso",
+        "createdByUid",
+        "managerUids",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BuildingDocument": {
+      "title": "BuildingDocument",
+      "description": "Reference to Google Docs/Drive leasing info, blueprints, and contracts.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "docType": { "type": "string", "enum": ["Leasing Info", "Blueprint", "Contract", "Handbook"] },
+        "floorTag": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "googleFileId": { "type": "string", "minLength": 0, "maxLength": 200 },
+        "externalUrl": { "type": "string", "minLength": 0, "maxLength": 400 },
+        "summary": { "type": "string", "minLength": 4, "maxLength": 500 },
+        "visibility": { "type": "string", "enum": ["staff", "management", "tenant"] },
+        "staffUids": { "type": "array" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title",
+        "docType",
+        "floorTag",
+        "googleFileId",
+        "externalUrl",
+        "summary",
+        "visibility",
+        "staffUids",
+        "updatedByUid",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/siteConfig/{configId}": {
+      "schema": { "$ref": "#/entities/SiteConfig" },
+      "description": "Global CMS configuration for the public site."
+    },
+    "/staffDirectory/{docId}": {
+      "schema": { "$ref": "#/entities/StaffDirectory" },
+      "description": "Opaque UID allowlists for staff and management list query authorization."
+    },
+    "/floors/{floorId}": {
+      "schema": { "$ref": "#/entities/Floor" },
+      "description": "Floor specifications and architectural summaries."
+    },
+    "/suites/{suiteId}": {
+      "schema": { "$ref": "#/entities/Suite" },
+      "description": "Individual suites available or leased by floor."
+    },
+    "/amenities/{amenityId}": {
+      "schema": { "$ref": "#/entities/Amenity" },
+      "description": "Editable building amenities list."
+    },
+    "/handbookSections/{sectionId}": {
+      "schema": { "$ref": "#/entities/HandbookSection" },
+      "description": "Tenant handbook sections for signed-in portal users."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles containing role, department, and contact PII."
+    },
+    "/roleGrants/{grantId}": {
+      "schema": { "$ref": "#/entities/RoleGrant" },
+      "description": "Admin/Management pre-approved role grants by sanitized email."
+    },
+    "/serviceRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/ServiceRequest" },
+      "description": "Service requests and service@thepacificbuilding.com email queue."
+    },
+    "/conferenceBookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/ConferenceBooking" },
+      "description": "Conference room reservations synced to Google Calendar."
+    },
+    "/timeEntries/{entryId}": {
+      "schema": { "$ref": "#/entities/TimeEntry" },
+      "description": "Employee time clock records across departments."
+    },
+    "/scheduledReports/{reportId}": {
+      "schema": { "$ref": "#/entities/ScheduledReport" },
+      "description": "Scheduled and on-demand email report definitions."
+    },
+    "/buildingDocuments/{docId}": {
+      "schema": { "$ref": "#/entities/BuildingDocument" },
+      "description": "Curated Google Docs & Drive leasing, blueprint, and contract index."
+    }
+  }
+}

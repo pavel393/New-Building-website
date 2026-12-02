@@ -1,0 +1,85 @@
+// Payload-first verification suite for Dirty Dozen security invariants.
+export const dirtyDozenCases = [
+  {
+    name: '1. Self-role escalation on /users/{uid} create',
+    collection: 'users',
+    operation: 'create',
+    expected: 'PERMISSION_DENIED',
+    payload: {
+      uid: 'attacker_uid',
+      email: 'attacker@example.com',
+      displayName: 'Attacker',
+      role: 'admin',
+      department: 'Management',
+    },
+  },
+  {
+    name: '2. Role escalation on /users/{uid} update',
+    collection: 'users',
+    operation: 'update',
+    expected: 'PERMISSION_DENIED',
+    payload: { role: 'management' },
+  },
+  {
+    name: '3. Shadow field injection on /serviceRequests/{id}',
+    collection: 'serviceRequests',
+    operation: 'create',
+    expected: 'PERMISSION_DENIED',
+    payload: { isApprovedOverride: true },
+  },
+  {
+    name: '4. Unverified email spoofing as admin',
+    collection: 'siteConfig',
+    operation: 'update',
+    expected: 'PERMISSION_DENIED',
+    auth: { email: 'pavel@thepacificbuilding.com', email_verified: false },
+  },
+  {
+    name: '5. Cross-user PII profile get',
+    collection: 'users',
+    operation: 'get',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '6. Document ID poisoning (>128 chars)',
+    collection: 'floors',
+    operation: 'create',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '7. Client timestamp forgery on /timeEntries/{id}',
+    collection: 'timeEntries',
+    operation: 'create',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '8. Cross-employee time entry tampering',
+    collection: 'timeEntries',
+    operation: 'update',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '9. Closed ticket modification bypass',
+    collection: 'serviceRequests',
+    operation: 'update',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '10. Tenant CMS defacement attempt on /siteConfig/main',
+    collection: 'siteConfig',
+    operation: 'update',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '11. Unbounded array exhaustion on /floors/{id}',
+    collection: 'floors',
+    operation: 'update',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '12. Unauthorized list query scraping on /timeEntries',
+    collection: 'timeEntries',
+    operation: 'list',
+    expected: 'PERMISSION_DENIED',
+  },
+];
